@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - run: npm run lint
 
   format:
@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - run: npm run format:check
 
   secret-scan:
@@ -70,7 +70,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - name: Snyk test (fails on high/critical)
         run: npx --yes snyk@latest test --severity-threshold=high --sarif-file-output=snyk.sarif
         env:
