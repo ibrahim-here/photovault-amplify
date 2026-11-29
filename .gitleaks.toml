@@ -1,0 +1,10 @@
+title = "PhotoVault gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated / vendored files"
+paths = [
+  '''package-lock\.json''',
+]
