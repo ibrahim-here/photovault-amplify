@@ -13,6 +13,22 @@ const REST_API = 'photovaultRestApi';
 
 type Photo = Schema['Photo']['type'];
 
+// Shrink large photos in the browser before upload (max 1280px, JPEG 80%)
+// so uploads stay small and fast on slow connections.
+async function compressImage(file: File): Promise<Blob> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', 0.8),
+  );
+  return blob && blob.size < file.size ? blob : file;
+}
+
 function Gallery() {
   const { user, signOut } = useAuthenticator((ctx) => [ctx.user]);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -22,6 +38,7 @@ function Gallery() {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [apiResult, setApiResult] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string>('');
 
   const loadPhotos = useCallback(async () => {
     const { data } = await client.models.Photo.list();
@@ -44,11 +61,14 @@ function Gallery() {
     e.preventDefault();
     if (!file) return;
     setBusy(true);
+    setUploadError('');
     try {
+      const body = await compressImage(file);
+      const safeName = file.name.replace(/[^\w.-]+/g, '_');
       const result = await uploadData({
-        path: ({ identityId }) => `photos/${identityId}/${Date.now()}-${file.name}`,
-        data: file,
-        options: { contentType: file.type },
+        path: ({ identityId }) => `photos/${identityId}/${Date.now()}-${safeName}`,
+        data: body,
+        options: { contentType: body.type || file.type },
       }).result;
       await client.models.Photo.create({
         title: title || file.name,
@@ -59,6 +79,9 @@ function Gallery() {
       setFile(null);
       (e.target as HTMLFormElement).reset();
       await loadPhotos();
+    } catch (err) {
+      console.error(err);
+      setUploadError('Upload failed: ' + (err instanceof Error ? err.message : String(err)));
     } finally {
       setBusy(false);
     }
@@ -119,6 +142,7 @@ function Gallery() {
           />
           <button disabled={busy || !file}>{busy ? 'Uploading…' : 'Upload to S3'}</button>
         </form>
+        {uploadError && <p className="error">{uploadError}</p>}
       </section>
 
       <section className="card">

@@ -26,6 +26,15 @@ const backend = defineBackend({
   restApiFunction,
 });
 
+// Cognito groups (Admins/Users) are used for authorization through the JWT
+// (AppSync group rules + API Gateway /admin check). For AWS credentials
+// (S3 uploads) every signed-in user should assume the standard
+// authenticated IAM role, which holds the per-user S3 permissions, instead
+// of the group's IAM role. Removing the token-based role mapping does that.
+backend.auth.resources.cfnResources.cfnIdentityPoolRoleAttachment.addPropertyDeletionOverride(
+  'RoleMappings',
+);
+
 // ---------------------------------------------------------------------------
 // REST API: Amazon API Gateway -> AWS Lambda, protected by Cognito
 // ---------------------------------------------------------------------------

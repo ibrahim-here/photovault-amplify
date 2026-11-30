@@ -105,6 +105,11 @@ button.link {
   gap: 2px;
   padding: 10px;
 }
+.error {
+  color: #dc2626;
+  font-size: 13px;
+  margin: 10px 0 0;
+}
 .muted {
   color: #6b7280;
   font-size: 13px;
