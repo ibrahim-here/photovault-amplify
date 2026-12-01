@@ -4,7 +4,7 @@ import { StorageImage } from '@aws-amplify/ui-react-storage';
 import { fetchAuthSession } from 'aws-amplify/auth';
 import { generateClient } from 'aws-amplify/data';
 import { get } from 'aws-amplify/api';
-import { uploadData } from 'aws-amplify/storage';
+import { remove as removeFile, uploadData } from 'aws-amplify/storage';
 import type { Schema } from '../amplify/data/resource';
 import './App.css';
 
@@ -39,6 +39,7 @@ function Gallery() {
   const [busy, setBusy] = useState(false);
   const [apiResult, setApiResult] = useState<string>('');
   const [uploadError, setUploadError] = useState<string>('');
+  const [identityId, setIdentityId] = useState<string>('');
 
   const loadPhotos = useCallback(async () => {
     const { data } = await client.models.Photo.list();
@@ -51,10 +52,16 @@ function Gallery() {
       const payload = session.tokens?.idToken?.payload ?? {};
       setGroups((payload['cognito:groups'] as string[] | undefined) ?? []);
       setEmail((payload.email as string | undefined) ?? '');
+      setIdentityId(session.identityId ?? '');
       await loadPhotos();
     })();
-    const sub = client.models.Photo.onCreate().subscribe({ next: () => void loadPhotos() });
-    return () => sub.unsubscribe();
+    // Real-time: refresh the gallery whenever anyone adds or deletes a photo
+    const created = client.models.Photo.onCreate().subscribe({ next: () => void loadPhotos() });
+    const deleted = client.models.Photo.onDelete().subscribe({ next: () => void loadPhotos() });
+    return () => {
+      created.unsubscribe();
+      deleted.unsubscribe();
+    };
   }, [loadPhotos]);
 
   async function upload(e: React.FormEvent) {
@@ -87,8 +94,18 @@ function Gallery() {
     }
   }
 
+  // Delete = remove the record from DynamoDB (via AppSync), then the file from S3.
+  // The S3 policy only lets a user delete files in their own photos/{identityId}/
+  // folder, so for an admin removing someone else's photo only the record goes.
   async function remove(photo: Photo) {
     await client.models.Photo.delete({ id: photo.id });
+    if (identityId && photo.s3Key.startsWith(`photos/${identityId}/`)) {
+      try {
+        await removeFile({ path: photo.s3Key });
+      } catch (err) {
+        console.warn('S3 delete failed', err);
+      }
+    }
     await loadPhotos();
   }
 
